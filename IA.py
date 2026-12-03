@@ -14,6 +14,7 @@ import numpy as np
 game_active = False
 pygame.init()
 
+
 class Player(pygame.sprite.Sprite):
     def __init__(self, image_name):
         super().__init__() #parent class
@@ -51,6 +52,23 @@ class House(Obstacle):
     def __init__(self, x, y):
         super().__init__(x, y,'graphics/house.png')
 
+#class Agent():
+
+goal_position = (500, 50)
+goal_marker = pygame.Surface((50,50))
+goal_marker.fill((0, 200, 100))
+
+
+Qtable = {}
+RL_finished = False
+visited_houses = set()
+
+alpha = 0.2 #learning rate 0.01 - 0.5
+gamma = 0.9 #discount factor 0 - 1
+epsilon = 0.9 #exploration rate 0 - 1
+RL_actions = [(0, -50),(0, 50),(-50, 0),(50, 0)]
+
+
 def display_score():
     global current_time
     current_time = int(pygame.time.get_ticks() / 1000) - int(start_time) #subtracts start time so subtracting ending time = 0
@@ -68,7 +86,8 @@ main_font = pygame.font.Font(None, 50)
 sub_font = pygame.font.Font(None, 40)
 start_time = 0
 score = 0
-timeLimit = 100
+timeLimit = 10
+
 
 player = pygame.sprite.GroupSingle() #declare player as GroupSingle variable
 player.add(Player('default.png'))
@@ -100,10 +119,8 @@ def generate_obstacle():
 
     player_spawn_pos = (50, 500)
     player.sprite.rect.topleft = player_spawn_pos
-    agent_pos = player_spawn_pos
 
-
-    occupied = {player_spawn_pos, (50, 450, (100, 500))}
+    occupied = {player_spawn_pos, (50, 450), (100, 500)}
     reserved_count = len(occupied)
 
     while len(occupied) < reserved_count + houseCount:
@@ -139,9 +156,18 @@ def player_selection(): #carousel display
                 ff_index = (ff_index + 1) % len(ff_selection)
                 player_present = pygame.transform.scale((pygame.image.load(f'graphics/firefighters/{ff_selection[ff_index]}').convert_alpha()),(300,300)) 
 
-def draw_rl_screen():
-    offset_X = 600
-    screen.blit(base_surface)
+house_img = pygame.transform.scale(pygame.image.load('graphics/house.png').convert_alpha(), (50, 50))
+fire_img = pygame.transform.scale(pygame.image.load('graphics/fire.jpg').convert(), (50, 50))
+RLagent_img = pygame.transform.scale(pygame.image.load('graphics/firefighters/default.png').convert_alpha(), (50, 50))
+
+def draw_RL_screen():
+    offset_x = 600
+    screen.blit(base_surface, (offset_x,0))
+    for hx, hy in house_coords:
+        screen.blit(house_img, (hx + offset_x, hy)) #places
+    for fx, fy in fire_coords:
+        screen.blit(fire_img, (fx + offset_x, fy))
+    screen.blit(goal_marker, goal_position)
 
 
 left_player = pygame.transform.scale((pygame.image.load(f'graphics/buttons/left_arrow.png').convert_alpha()),(100,100))
@@ -192,7 +218,7 @@ while True:
     
     if game_active: #things that happen continuously
         screen.blit(base_surface,(0,0)) #we place one surface on top of another
-       
+
         #OBSTACLE
         obstacle_group.draw(screen)
         obstacle_group.update()
@@ -204,17 +230,21 @@ while True:
         low_visibility(screen, player.sprite.rect)
 
         score = display_score() #surfaces appear based on order
-        if score > timeLimit:
+        if score >= timeLimit:
             game_active = False
+    
+        preRL_message = main_font.render(f'RL Agent is playing...', False, (255,0,0))
+        preRL_message_rect = preRL_message.get_rect(center = (900,300))
+        screen.blit(preRL_message, preRL_message_rect)
+    
 
     else:
         screen.fill('Yellow')
         screen.blit(game_name, game_name_rect)
         score_message = main_font.render(f'Your time: {score}', False, (255,0,0))
         score_message_rect = score_message.get_rect(center = (300,400))
-        if score > timeLimit: #DOESNT WORK IDK WHY-------------------------------------
-            time_limit = main_font.render(f'You ran out of time!', False, (255,0,0))
-            time_limit_rect = time_limit.get_rect(center = (300,200))
+        time_limit = main_font.render(f'You ran out of time!', False, (255,0,0))
+        time_limit_rect = time_limit.get_rect(center = (300, 300))
         
         if score == 0:
             screen.blit(choose_player, choose_player_rect)
@@ -225,6 +255,11 @@ while True:
 
         else: 
             screen.blit(score_message, score_message_rect)
+            if score >= timeLimit:
+                screen.blit(time_limit, time_limit_rect)
+            draw_RL_screen()
+
+
 
         mouse_pos = pygame.mouse.get_pos()
         #if player_rect.collidepoint(mouse_pos):
