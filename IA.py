@@ -60,7 +60,8 @@ goal_marker.fill((0, 200, 100))
 
 
 Qtable = {}
-RL_finished = False
+RLepisodes = 0
+RLfinished = False
 visited_houses = set()
 
 alpha = 0.2 #learning rate 0.01 - 0.5
@@ -68,6 +69,72 @@ gamma = 0.9 #discount factor 0 - 1
 epsilon = 0.9 #exploration rate 0 - 1
 RL_actions = [(0, -50),(0, 50),(-50, 0),(50, 0)]
 
+
+def search_QValues(state): 
+    if state not in Qtable: #just in case theres no value
+        Qtable[state] = [0.0, 0.0, 0.0, 0.0]
+    return Qtable[state] #returns state so agent can choose action
+
+def resetRLepisode():
+    global agent_pos, visited_houses, RLepisodes
+    agent_pos = [50, 500]
+    visited_houses.clear()
+    RLepisodes += 1
+
+#executes one single step of the agent
+def stepRLagent():
+    global RLfinished
+    if RLfinished:
+        return
+    reward = -1
+    done = False
+
+    state = (agent_pos[0], agent_pos[1], tuple(sorted(visited_houses))) #visited houses so rewards have already been collected
+    #(x, y, visited houses)
+    q_values = search_QValues(state) #search for values tied to each action
+
+    if random.random() < epsilon: #if number generated is less than epsilon it picks a completely random direction of 0,1,2,3
+        action_index = random.randint(0, 3)
+    else:
+        max_qvalue = max(q_values) #randomly chooses first 
+        best_actions = [i for i, q in enumerate(q_values) if q == max_qvalue]
+        action_index = random.choice(best_actions)
+    dx, dy = RL_actions[action_index] #looks up numerical direction index with agents action
+    next_x = agent_pos[0] + dx #takes current coordinate and adds horizontal change
+    next_y = agent_pos[1] + dy
+
+    #checks if agent within the border
+    if not (50 <= next_x <= 500 and 50 <= next_y <= 500):
+        next_x, next_y = agent_pos[0], agent_pos[1]
+        done = False
+    else:
+        agent_pos[0], agent_pos[1] = next_x, next_y #shifts if within border
+        pos_tuple = (next_x, next_y)
+
+        if pos_tuple in fire_coords:
+            reward = -100
+            done = True
+        elif pos_tuple in house_coords and pos_tuple not in visited_houses:
+            visited_houses.add(pos_tuple)
+            reward = 50
+            
+            if len(visited_houses) == len(house_coords):
+                reward = 200
+                RLfinished = True
+            done = False
+        else:
+            reward = -1
+            done = False
+    next_state = (next_x, next_y, tuple(sorted(visited_houses)))
+    if (done or RLfinished):
+        next_max_q = 0.0
+    else:
+        next_max_q = max(search_QValues(next_state))
+
+    q_values[action_index] += alpha * (reward + gamma * next_max_q - q_values[action_index])
+
+    if done:
+        resetRLepisode()
 
 def display_score():
     global current_time
@@ -163,11 +230,39 @@ RLagent_img = pygame.transform.scale(pygame.image.load('graphics/firefighters/de
 def draw_RL_screen():
     offset_x = 600
     screen.blit(base_surface, (offset_x,0))
+    current_visited = tuple(sorted(visited_houses))
+
+    #visualise the Q values
+    for x in range(50, 550, 50):
+        for y in range(50, 550, 50):
+            s = (x, y, current_visited)
+            if s in Qtable:
+                bestValue = max(Qtable[s])
+                if bestValue > 1:
+                    glow = pygame.Surface((50, 50), pygame.SRCALPHA)
+                    alpha_val = min(140, int(bestValue * 1.5))
+                    glow.fill((0, 255, 100, alpha_val))  # Green glow = learned good path
+                    screen.blit(glow, (x + offset_x, y))   
+            
     for hx, hy in house_coords:
         screen.blit(house_img, (hx + offset_x, hy)) #places
+        if (hx, hy) in visited_houses:
+            done_tint = pygame.Surface((50, 50), pygame.SRCALPHA)
+            done_tint.fill((0, 200, 0, 120))  # Green check tint on collected houses
+            screen.blit(done_tint, (hx + offset_x, hy))
+
+
     for fx, fy in fire_coords:
         screen.blit(fire_img, (fx + offset_x, fy))
     screen.blit(goal_marker, goal_position)
+
+    screen.blit(RLagent_img, (agent_pos[0] + offset_x, agent_pos[1]))
+
+    # 5. Divider & Live Learning HUD
+    pygame.draw.line(screen, (255, 255, 255), (600, 0), (600, 600), 4)
+    status = "ALL REWARDS REACHED!" if RLfinished else f"Ep: {RLepisodes} | Houses: {len(visited_houses)}/{len(house_coords)}"
+    rl_label = sub_font.render(status, False, (255, 255, 255))
+    screen.blit(rl_label, rl_label.get_rect(center=(900, 25)))
 
 
 left_player = pygame.transform.scale((pygame.image.load(f'graphics/buttons/left_arrow.png').convert_alpha()),(100,100))
@@ -227,6 +322,7 @@ while True:
         player.update()
         player.draw(screen)
 
+       
         low_visibility(screen, player.sprite.rect)
 
         score = display_score() #surfaces appear based on order
@@ -258,6 +354,10 @@ while True:
             if score >= timeLimit:
                 screen.blit(time_limit, time_limit_rect)
             draw_RL_screen()
+             #AGENT
+            stepRLagent()
+            draw_RL_screen()
+
 
 
 
