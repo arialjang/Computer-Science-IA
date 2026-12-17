@@ -147,13 +147,14 @@ def display_score():
     screen.blit(score_surf,score_rect)
     return current_time
 
-screen = pygame.display.set_mode((1200, 600))
+screen = pygame.display.set_mode((1500, 600))
 player_area_rect = pygame.Rect(0, 0, 600, 600) #player is bound to left half
 screen_rect = screen.get_rect()
 pygame.display.set_caption('Firefighting game')
 clock = pygame.time.Clock()
 main_font = pygame.font.Font(None, 50)
 sub_font = pygame.font.Font(None, 40)
+table_font = pygame.font.Font(None, 24)
 start_time = 0
 score = 0
 timeLimit = 10
@@ -231,6 +232,27 @@ house_img = pygame.transform.scale(pygame.image.load('graphics/house.png').conve
 fire_img = pygame.transform.scale(pygame.image.load('graphics/fire.jpg').convert(), (50, 50))
 RLagent_img = pygame.transform.scale(pygame.image.load('graphics/firefighters/default.png').convert_alpha(), (50, 50))
 
+def draw_Qtable():
+    table_offset_x = 1200
+    Qtable_surface = pygame.Surface((300,600))
+    Qtable_surface.fill((0, 0, 0))
+    screen.blit(Qtable_surface, (table_offset_x, 0))
+
+    Qtable_title = table_font.render(f'Q Table', False, (255, 220,0))
+    Qtable_title_rect = Qtable_title.get_rect(center = (1350,25))
+    screen.blit(Qtable_title, Qtable_title_rect)
+
+    Qtable_headers = table_font.render(f'x , y   |   Up   Down   Left   Right', False, (180, 180, 180))
+    Qtable_headers_rect = Qtable_headers.get_rect(center = (1350,50))
+    screen.blit(Qtable_headers, Qtable_headers_rect)
+    #everything contained in state
+    current_state = (agent_pos[0], agent_pos[1], tuple(sorted(visited_houses)))
+    recent_states = list(Qtable.keys())[-17:] #last 17 items in Q table list
+
+    for state in recent_states:
+        x, y, visited = state
+        q_values = Qtable[state]
+
 
 def draw_RL_screen():
     offset_x = 600
@@ -256,13 +278,11 @@ def draw_RL_screen():
             done_tint.fill((0, 200, 0, 120))  # Green check tint on collected houses
             screen.blit(done_tint, (hx + offset_x, hy))
 
-
     for fx, fy in fire_coords:
         screen.blit(fire_img, (fx + offset_x, fy))
 
     screen.blit(RLagent_img, (agent_pos[0] + offset_x, agent_pos[1]))
 
-    # 5. Divider & Live Learning HUD
     pygame.draw.line(screen, (255, 255, 255), (600, 0), (600, 600), 4)
     status = "ALL REWARDS REACHED!" if RLfinished else f"Ep: {RLepisodes} | Houses: {len(visited_houses)}/{len(house_coords)}"
     rl_label = sub_font.render(status, False, (255, 255, 255))
@@ -369,6 +389,9 @@ while True:
             if score >= timeLimit:
                 screen.blit(time_limit, time_limit_rect)
             draw_RL_screen()
+            draw_Qtable()
+
+            
              #AGENT
             stepRLagent()
             draw_RL_screen()
