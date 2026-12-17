@@ -246,12 +246,30 @@ def draw_Qtable():
     Qtable_headers_rect = Qtable_headers.get_rect(center = (1350,50))
     screen.blit(Qtable_headers, Qtable_headers_rect)
     #everything contained in state
+    current_visited = tuple(sorted(visited_houses))
     current_state = (agent_pos[0], agent_pos[1], tuple(sorted(visited_houses)))
-    recent_states = list(Qtable.keys())[-17:] #last 17 items in Q table list
+    visible_states = fixed_states[scroll_offset : scroll_offset + visible_rows]
 
-    for state in recent_states:
-        x, y, visited = state
-        q_values = Qtable[state]
+
+
+    tablerow_offset_y = 85
+    for x, y in visible_states:
+        state = (x, y, current_visited)
+        #show 0.0 as default
+        q_values = Qtable.get(state, [0.0, 0.0, 0.0, 0.0])
+
+        if state == current_state:
+            color = (0, 255, 120)
+        else:
+            color = (230, 230, 230)
+
+        row_text = f"({x:3},{y:3}) | {q_values[0]:6.1f} {q_values[1]:6.1f} {q_values[2]:6.1f} {q_values[3]:6.1f}"
+        #reserves character width of 3
+        row_surface = table_font.render(row_text, False, color)
+        screen.blit(row_surface, (table_offset_x + 20, tablerow_offset_y))
+        tablerow_offset_y += 26
+
+
 
 
 def draw_RL_screen():
@@ -309,6 +327,12 @@ obstacle_group = pygame.sprite.Group() #empty container for sprites
 #RUN BEFORE GAME STARTS
 generate_obstacle()
 
+scroll_offset = 0
+visible_rows = 19
+fixed_states = []
+for y in range(50, 550, 50):
+    for x in range (50, 550, 50):
+        fixed_states.append((x, y))
 
 while True:
     for event in pygame.event.get(): 
@@ -334,6 +358,12 @@ while True:
             elif event.key == pygame.K_DOWN:
                 player.sprite.move(0, 50)
         player_selection()
+
+        if event.type == pygame.MOUSEWHEEL: #rolls mouse up or down
+            if pygame.mouse.get_pos()[0] >= 1200:
+                scroll_offset -= event.y #scrolling down
+                max_scroll = max(0, len(fixed_states) - visible_rows) #scroll stops after showing excess
+                scroll_offset = max(0, min(scroll_offset, max_scroll))
     
     if game_active: #things that happen continuously
         screen.blit(base_surface,(0,0)) #we place one surface on top of another
