@@ -12,6 +12,7 @@ from sys import exit
 import numpy as np
 
 game_active = False
+successful_game = False
 pygame.init()
 
 
@@ -139,12 +140,12 @@ def stepRLagent():
     if done:
         resetRLepisode()
 
-def display_score():
+def display_timescore():
     global current_time
     current_time = int(pygame.time.get_ticks() / 1000) - int(start_time) #subtracts start time so subtracting ending time = 0
-    score_surf = main_font.render(f'Time: {current_time}', False, (255,255,255))
-    score_rect = score_surf.get_rect(center = (300,25))
-    screen.blit(score_surf,score_rect)
+    timescore_surf = main_font.render(f'Time: {current_time}', False, (255,255,255))
+    timescore_rect = timescore_surf.get_rect(center = (300,25))
+    screen.blit(timescore_surf, timescore_rect)
     return current_time
 
 screen = pygame.display.set_mode((1500, 600))
@@ -156,8 +157,8 @@ main_font = pygame.font.Font(None, 50)
 sub_font = pygame.font.Font(None, 40)
 table_font = pygame.font.Font(None, 24)
 start_time = 0
-score = 0
-timeLimit = 10
+timescore = 0
+timeLimit = 60
 
 
 player = pygame.sprite.GroupSingle() #declare player as GroupSingle variable
@@ -178,11 +179,12 @@ def low_visibility(screen, player_rect):
 house_coords = []
 fire_coords = []
 agent_pos = [50,500]
+houseCount = 5
+fireCount = 5
 
 def generate_obstacle():
     global house_coords, fire_coords, agent_pos
-    houseCount = 5
-    fireCount = 5
+    
 
     obstacle_group.empty()
     house_coords.clear()
@@ -302,7 +304,11 @@ def draw_RL_screen():
     screen.blit(RLagent_img, (agent_pos[0] + offset_x, agent_pos[1]))
 
     pygame.draw.line(screen, (255, 255, 255), (600, 0), (600, 600), 4)
-    status = "ALL REWARDS REACHED!" if RLfinished else f"Ep: {RLepisodes} | Houses: {len(visited_houses)}/{len(house_coords)}"
+
+    if RLfinished:
+        status = "ALL REWARDS REACHED!" 
+    else:
+        status = f"Ep: {RLepisodes} | Houses: {len(visited_houses)}/{len(house_coords)}"
     rl_label = sub_font.render(status, False, (255, 255, 255))
     screen.blit(rl_label, rl_label.get_rect(center=(900, 25)))
 
@@ -384,10 +390,15 @@ while True:
        
         low_visibility(screen, player.sprite.rect)
 
-        score = display_score() #surfaces appear based on order
-        if score >= timeLimit:
+        timescore = display_timescore() #surfaces appear based on order
+        if timescore >= timeLimit:
             game_active = False
-    
+
+        if len(player.sprite.player_visited_houses) == len(house_coords):
+            game_active = False
+            successful_game = True
+
+
         preRL_message = main_font.render(f'RL Agent is playing...', False, (255,0,0))
         preRL_message_rect = preRL_message.get_rect(center = (900,300))
         screen.blit(preRL_message, preRL_message_rect)
@@ -395,17 +406,21 @@ while True:
     
 
     else:
-        screen.fill('Yellow')
         
-        score_message = main_font.render(f'Your time: {score}', False, (255,0,0))
-        score_message_rect = score_message.get_rect(center = (300,400))
-        gameover_message = main_font.render(f'Game Over', False, (255,0,0))
-        gameover_message_rect = gameover_message.get_rect(center = (300, 300))
+        timescore_message = main_font.render(f'Your time: {timescore}', False, (255,0,0))
+        timescore_message_rect = timescore_message.get_rect(center = (300,400))
+        success_message = main_font.render(f'Success!', False, (255,0,0))
+        success_message_rect = success_message.get_rect(center = (300, 300))
+        failed_message = main_font.render(f'Failed!', False, (255,0,0))
+        failed_message_rect = failed_message.get_rect(center = (300, 300))
+        housescore_message = main_font.render(f'{len(player.sprite.player_visited_houses)}/{houseCount} houses saved', False, (255,0,0))
+        housescore_message_rect = housescore_message.get_rect(center = (300, 200))
 
         time_limit = main_font.render(f'You ran out of time!', False, (255,0,0))
         time_limit_rect = time_limit.get_rect(center = (300, 300))
         
-        if score == 0:
+        if timescore == 0:
+            screen.fill('Yellow')
             screen.blit(game_name, game_name_rect)
             screen.blit(choose_player, choose_player_rect)
             screen.blit(player_present, player_present_rect)
@@ -413,18 +428,29 @@ while True:
             screen.blit(left_player, left_player_rect)
             screen.blit(right_player, right_player_rect)
 
+
         else: 
-            screen.blit(score_message, score_message_rect)
-            screen.blit(gameover_message, gameover_message_rect)
-            if score >= timeLimit:
-                screen.blit(time_limit, time_limit_rect)
+            if successful_game:
+                screen.fill('Green')
+                screen.blit(timescore_message, timescore_message_rect)
+                screen.blit(housescore_message, housescore_message_rect)
+                screen.blit(success_message, success_message_rect)
+            if not successful_game:
+                screen.fill('Yellow')
+                screen.blit(failed_message, failed_message_rect)
+                screen.blit(housescore_message, housescore_message_rect)
+                screen.blit(timescore_message, timescore_message_rect)
+                if timescore >= timeLimit:
+                    screen.blit(time_limit, time_limit_rect)
             draw_RL_screen()
             draw_Qtable()
-
-            
-             #AGENT
+            #AGENT
             stepRLagent()
             draw_RL_screen()
+            
+                
+        
+        
 
         mouse_pos = pygame.mouse.get_pos()
     pygame.display.update()
