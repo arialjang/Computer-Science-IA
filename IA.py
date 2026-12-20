@@ -13,8 +13,8 @@ import numpy as np
 
 game_active = False
 successful_game = False
+RL_success = 0
 pygame.init()
-
 
 class Player(pygame.sprite.Sprite):
     def __init__(self, image_name):
@@ -65,12 +65,12 @@ class House(Obstacle):
 
 Qtable = {}
 RLepisodes = 0
-RLfinished = False
+RL_finished = False
 visited_houses = set()
 
-alpha = 0.2 #learning rate 0.01 - 0.5
+alpha = 0.5 #learning rate 0.01 - 0.5
 gamma = 0.9 #discount factor 0 - 1
-epsilon = 0.9 #exploration rate 0 - 1
+epsilon = 1.0  #exploration rate 0 - 1
 RL_actions = [(0, -50),(0, 50),(-50, 0),(50, 0)]
 
 
@@ -87,8 +87,8 @@ def resetRLepisode():
 
 #executes one single step of the agent
 def stepRLagent():
-    global RLfinished
-    if RLfinished:
+    global RL_finished, RL_success, epsilon
+    if RL_finished:
         return
     reward = -1
     done = False
@@ -113,40 +113,48 @@ def stepRLagent():
         done = False
     else:
         agent_pos[0], agent_pos[1] = next_x, next_y #shifts if within border
-        pos_tuple = (next_x, next_y)
+        next_position = (next_x, next_y)
 
-        if pos_tuple in fire_coords:
+        if next_position in fire_coords:
             reward = -100
             done = True
-        elif pos_tuple in house_coords and pos_tuple not in visited_houses:
-            visited_houses.add(pos_tuple)
+        elif next_position in house_coords and next_position not in visited_houses:
+            visited_houses.add(next_position)
             reward = 50
-            
             if len(visited_houses) == len(house_coords):
                 reward = 200
-                RLfinished = True
-            done = False
+                RL_success += 1
+                done = True
+                if RL_success >= 10:
+                    RL_finished = True 
+                    run_optimal_path()
         else:
             reward = -1
             done = False
+
     next_state = (next_x, next_y, tuple(sorted(visited_houses)))
-    if (done or RLfinished):
+
+    if (done or RL_finished):
+        epsilon = max(0.05, epsilon * 0.98)
         next_max_q = 0.0
     else:
         next_max_q = max(search_QValues(next_state))
 
     q_values[action_index] += alpha * (reward + gamma * next_max_q - q_values[action_index])
 
-    if done:
+    if done and not RL_finished:
         resetRLepisode()
 
-def display_timescore():
-    global current_time
-    current_time = int(pygame.time.get_ticks() / 1000) - int(start_time) #subtracts start time so subtracting ending time = 0
-    timescore_surf = main_font.render(f'Time: {current_time}', False, (255,255,255))
-    timescore_rect = timescore_surf.get_rect(center = (300,25))
-    screen.blit(timescore_surf, timescore_rect)
-    return current_time
+
+def display_timescore(ref_start_time, timer_pos, record):
+  
+    elapsed_time = int(pygame.time.get_ticks() / 1000) - int(ref_start_time) #subtracts subtracting ending time of last round = 0
+    
+    timescore_surf = main_font.render(f'Time: {elapsed_time}', False, ('Red'))
+    timescore_rect = timescore_surf.get_rect(center = (timer_pos,575))
+    if record == "Player":
+        screen.blit(timescore_surf, timescore_rect)
+    return elapsed_time
 
 screen = pygame.display.set_mode((1500, 600))
 player_area_rect = pygame.Rect(0, 0, 600, 600) #player is bound to left half
@@ -157,7 +165,11 @@ main_font = pygame.font.Font(None, 50)
 sub_font = pygame.font.Font(None, 40)
 table_font = pygame.font.Font(None, 24)
 start_time = 0
+RL_start_time = 0
+
 timescore = 0
+RL_timescore = 0
+
 timeLimit = 60
 
 
@@ -185,11 +197,11 @@ fireCount = 5
 def generate_obstacle():
     global house_coords, fire_coords, agent_pos
     
-
     obstacle_group.empty()
     house_coords.clear()
     fire_coords.clear()
     player.sprite.player_visited_houses.clear()
+    
 
     player_spawn_pos = (50, 500)
     player.sprite.rect.topleft = player_spawn_pos
@@ -224,7 +236,6 @@ def player_selection(): #carousel display
             if left_player_rect.collidepoint(event.pos):
                 ff_index = (ff_index - 1) % len(ff_selection)
                 player_present = pygame.transform.scale((pygame.image.load(f'graphics/firefighters/{ff_selection[ff_index]}').convert_alpha()),(300,300)) 
-   
     if not game_active and event.type == pygame.MOUSEBUTTONDOWN and event.button == 1: #left click
             if right_player_rect.collidepoint(event.pos):
                 ff_index = (ff_index + 1) % len(ff_selection)
@@ -252,8 +263,6 @@ def draw_Qtable():
     current_state = (agent_pos[0], agent_pos[1], tuple(sorted(visited_houses)))
     visible_states = fixed_states[scroll_offset : scroll_offset + visible_rows]
 
-
-
     tablerow_offset_y = 85
     for x, y in visible_states:
         state = (x, y, current_visited)
@@ -265,12 +274,42 @@ def draw_Qtable():
         else:
             color = (230, 230, 230)
 
-        row_text = f"({x:3},{y:3}) | {q_values[0]:6.1f} {q_values[1]:6.1f} {q_values[2]:6.1f} {q_values[3]:6.1f}"
+        row_text = f"({round(x/50):3},{round(y/50):3}) | {q_values[0]:6.1f} {q_values[1]:6.1f} {q_values[2]:6.1f} {q_values[3]:6.1f}"
         #reserves character width of 3
         row_surface = table_font.render(row_text, False, color)
         screen.blit(row_surface, (table_offset_x + 20, tablerow_offset_y))
         tablerow_offset_y += 26
 
+optimal_path = []
+
+def run_optimal_path():
+    global optimal_path
+    optimal_path = [(50, 500)]
+    optimum_x, optimum_y = 50, 500
+    optimum_visited = set()
+    max_steps = 100
+    for i in range(max_steps):
+        state = (optimum_x, optimum_y, tuple(sorted(optimum_visited)))
+        if state not in Qtable:
+            break
+        q_values = Qtable[state] #greedy --> pick the highest q value (no epsilon randomness)
+        best_action = q_values.index(max(q_values))
+        dx, dy = RL_actions[best_action]
+
+        next_x, next_y = optimum_x + dx, optimum_y + dy
+
+        if not (50 <= next_x <= 500 and 50 <= next_y <= 500):
+            break
+        if (next_x, next_y) in fire_coords:
+            break
+
+        optimum_x, optimum_y = next_x, next_y
+        optimal_path.append((optimum_x, optimum_y))
+
+        if (optimum_x, optimum_y) in house_coords:
+            optimum_visited.add((optimum_x, optimum_y))
+        if len(optimum_visited) == len(house_coords):
+            break
 
 
 
@@ -305,12 +344,20 @@ def draw_RL_screen():
 
     pygame.draw.line(screen, (255, 255, 255), (600, 0), (600, 600), 4)
 
-    if RLfinished:
-        status = "ALL REWARDS REACHED!" 
+    if RL_finished:
+        status = "ALL HOUSES SAVED!" 
     else:
-        status = f"Ep: {RLepisodes} | Houses: {len(visited_houses)}/{len(house_coords)}"
-    rl_label = sub_font.render(status, False, (255, 255, 255))
-    screen.blit(rl_label, rl_label.get_rect(center=(900, 25)))
+        status = f"Episode: {RLepisodes} | Houses: {len(visited_houses)}/{len(house_coords)}"
+    rl_label = sub_font.render(status, False, (0, 0, 0))
+    screen.blit(rl_label, rl_label.get_rect(center=(900, 575)))
+    
+    if RL_finished and len(optimal_path) > 1:
+        path_highlight = pygame.Surface((50, 50), pygame.SRCALPHA)
+        path_highlight.fill((255, 215, 0, 110))
+        for x, y in optimal_path:
+            screen.blit(path_highlight, (x + offset_x, y))
+
+    
 
 
 left_player = pygame.transform.scale((pygame.image.load(f'graphics/buttons/left_arrow.png').convert_alpha()),(100,100))
@@ -348,7 +395,7 @@ while True:
             pygame.quit()
             exit()
 
-        if event.type == pygame.KEYDOWN and event.key == pygame.K_SPACE:
+        if event.type == pygame.KEYDOWN and event.key == pygame.K_SPACE and timescore == 0:
             player.sprite.set_image(ff_selection[ff_index])
             player.sprite.rect.topleft = (50,500)
             game_active = True
@@ -390,24 +437,19 @@ while True:
        
         low_visibility(screen, player.sprite.rect)
 
-        timescore = display_timescore() #surfaces appear based on order
+        timescore = display_timescore(start_time, 300, "Player") #surfaces appear based on order
         if timescore >= timeLimit:
             game_active = False
 
         if len(player.sprite.player_visited_houses) == len(house_coords):
             game_active = False
             successful_game = True
-
-
         preRL_message = main_font.render(f'RL Agent is playing...', False, (255,0,0))
-        preRL_message_rect = preRL_message.get_rect(center = (900,300))
+        preRL_message_rect = preRL_message.get_rect(center = (1050,300))
         screen.blit(preRL_message, preRL_message_rect)
-
-    
-
     else:
         
-        timescore_message = main_font.render(f'Your time: {timescore}', False, (255,0,0))
+        timescore_message = main_font.render(f'Your time: {timescore} seconds', False, (255,0,0))
         timescore_message_rect = timescore_message.get_rect(center = (300,400))
         success_message = main_font.render(f'Success!', False, (255,0,0))
         success_message_rect = success_message.get_rect(center = (300, 300))
@@ -442,15 +484,22 @@ while True:
                 screen.blit(timescore_message, timescore_message_rect)
                 if timescore >= timeLimit:
                     screen.blit(time_limit, time_limit_rect)
+            
             draw_RL_screen()
             draw_Qtable()
             #AGENT
-            stepRLagent()
-            draw_RL_screen()
-            
-                
-        
-        
+            if not RL_finished:
+                for i in range(20): #run 50 RL steps per frame
+                    stepRLagent()
+            if RL_start_time is None:
+                RL_start_time = int(pygame.time.get_ticks() / 1000)
+
+            if not RL_finished:
+                RL_timescore = display_timescore(RL_start_time, 900, "Agent")
+            else:
+                RL_timescore_message = main_font.render(f'RL time: {RL_timescore} seconds', False, (255,0,0))
+                RL_timescore_message_rect = RL_timescore_message.get_rect(center = (900,400))
+                screen.blit(RL_timescore_message,RL_timescore_message_rect)
 
         mouse_pos = pygame.mouse.get_pos()
     pygame.display.update()
