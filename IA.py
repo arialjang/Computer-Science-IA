@@ -9,12 +9,12 @@
 import pygame
 import random
 from sys import exit
-import numpy as np
 
 game_active = False
 successful_game = False
 RL_success = 0
 pygame.init()
+
 
 class Player(pygame.sprite.Sprite):
     def __init__(self, image_name):
@@ -34,7 +34,6 @@ class Player(pygame.sprite.Sprite):
         for obstacle in obstacle_group:
             if self.rect.colliderect(obstacle.rect):
                 if isinstance(obstacle, Fire):
-                    global game_active
                     game_active = False
                 if isinstance(obstacle, House):
                     player_position = (self.rect.x, self.rect.y)
@@ -60,9 +59,6 @@ class House(Obstacle):
     def __init__(self, x, y):
         super().__init__(x, y,'graphics/house.png')
 
-#class Agent(): 
-
-
 Qtable = {}
 RLepisodes = 0
 RL_finished = False
@@ -73,6 +69,8 @@ gamma = 0.9 #discount factor 0 - 1
 epsilon = 1.0  #exploration rate 0 - 1
 RL_actions = [(0, -50),(0, 50),(-50, 0),(50, 0)]
 
+current_path = [(50, 500)]
+best_path = []
 
 def search_QValues(state): 
     if state not in Qtable: #just in case theres no value
@@ -80,14 +78,15 @@ def search_QValues(state):
     return Qtable[state] #returns state so agent can choose action
 
 def resetRLepisode():
-    global agent_pos, visited_houses, RLepisodes
+    global agent_pos, visited_houses, RLepisodes, current_path
     agent_pos = [50, 500]
     visited_houses.clear()
     RLepisodes += 1
+    current_path = [(50, 500)]
 
 #executes one single step of the agent
 def stepRLagent():
-    global RL_finished, RL_success, epsilon
+    global RL_finished, RL_success, epsilon, best_path
     if RL_finished:
         return
     reward = -1
@@ -114,14 +113,18 @@ def stepRLagent():
     else:
         agent_pos[0], agent_pos[1] = next_x, next_y #shifts if within border
         next_position = (next_x, next_y)
+        current_path.append(next_position)
 
         if next_position in fire_coords:
             reward = -100
             done = True
+
         elif next_position in house_coords and next_position not in visited_houses:
             visited_houses.add(next_position)
             reward = 50
             if len(visited_houses) == len(house_coords):
+                if not best_path or len(current_path) < len(best_path):
+                    best_path = current_path.copy() #changes each time based on length
                 reward = 200
                 RL_success += 1
                 done = True
@@ -158,14 +161,13 @@ def display_timescore(ref_start_time, timer_pos, record):
 
 screen = pygame.display.set_mode((1500, 600))
 player_area_rect = pygame.Rect(0, 0, 600, 600) #player is bound to left half
-screen_rect = screen.get_rect()
 pygame.display.set_caption('Firefighting game')
 clock = pygame.time.Clock()
 main_font = pygame.font.Font(None, 50)
 sub_font = pygame.font.Font(None, 40)
 table_font = pygame.font.Font(None, 24)
 start_time = 0
-RL_start_time = 0
+RL_start_time = None
 
 timescore = 0
 RL_timescore = 0
@@ -288,10 +290,12 @@ def run_optimal_path():
     optimum_x, optimum_y = 50, 500
     optimum_visited = set()
     max_steps = 100
+
     for i in range(max_steps):
         state = (optimum_x, optimum_y, tuple(sorted(optimum_visited)))
-        if state not in Qtable:
+        if state not in Qtable: 
             break
+
         q_values = Qtable[state] #greedy --> pick the highest q value (no epsilon randomness)
         best_action = q_values.index(max(q_values))
         dx, dy = RL_actions[best_action]
@@ -310,6 +314,8 @@ def run_optimal_path():
             optimum_visited.add((optimum_x, optimum_y))
         if len(optimum_visited) == len(house_coords):
             break
+    if len(optimum_visited) < len(house_coords):
+        optimal_path = best_path
 
 
 
@@ -500,8 +506,6 @@ while True:
                 RL_timescore_message = main_font.render(f'RL time: {RL_timescore} seconds', False, (255,0,0))
                 RL_timescore_message_rect = RL_timescore_message.get_rect(center = (900,400))
                 screen.blit(RL_timescore_message,RL_timescore_message_rect)
-
-        mouse_pos = pygame.mouse.get_pos()
     pygame.display.update()
     clock.tick(100) 
     
