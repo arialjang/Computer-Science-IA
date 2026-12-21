@@ -28,7 +28,6 @@ class Player(pygame.sprite.Sprite):
     def move(self, dx, dy):
         self.rect.x += dx
         self.rect.y += dy
-
     def player_interact(self, obstacle_group):
         global game_active
         for obstacle in obstacle_group:
@@ -39,8 +38,6 @@ class Player(pygame.sprite.Sprite):
                     player_position = (self.rect.x, self.rect.y)
                     if player_position in house_coords:
                         self.player_visited_houses.add(obstacle.rect.topleft)
-
-
     def update(self):
         self.rect.clamp_ip(player_area_rect.inflate(-100, -100))
         self.player_interact(obstacle_group)
@@ -159,7 +156,7 @@ def display_timescore(ref_start_time, timer_pos, record):
         screen.blit(timescore_surf, timescore_rect)
     return elapsed_time
 
-screen = pygame.display.set_mode((1500, 600))
+screen = pygame.display.set_mode((1450, 600))
 player_area_rect = pygame.Rect(0, 0, 600, 600) #player is bound to left half
 pygame.display.set_caption('Firefighting game')
 clock = pygame.time.Clock()
@@ -194,7 +191,7 @@ house_coords = []
 fire_coords = []
 agent_pos = [50,500]
 houseCount = 5
-fireCount = 5
+fireCount = 15
 
 def generate_obstacle():
     global house_coords, fire_coords, agent_pos
@@ -230,7 +227,7 @@ def generate_obstacle():
 ff_selection = ['default.png','arial.png','aurora.png', 'giulia.png', 'carly.png']
 ff_index = 0
 player_present = pygame.transform.scale((pygame.image.load(f'graphics/firefighters/{ff_selection[0]}').convert_alpha()),(300,300)) 
-player_present_rect = player_present.get_rect(center = (300, 300))
+player_present_rect = player_present.get_rect(center = (725, 300))
 
 def player_selection(): #carousel display
     global ff_index, player_present #declare as global
@@ -254,11 +251,11 @@ def draw_Qtable():
     screen.blit(Qtable_surface, (table_offset_x, 0))
 
     Qtable_title = table_font.render(f'Q Table', False, (255, 220,0))
-    Qtable_title_rect = Qtable_title.get_rect(center = (1350,25))
+    Qtable_title_rect = Qtable_title.get_rect(center = (1325,25))
     screen.blit(Qtable_title, Qtable_title_rect)
 
-    Qtable_headers = table_font.render(f'x , y   |   Up   Down   Left   Right', False, (180, 180, 180))
-    Qtable_headers_rect = Qtable_headers.get_rect(center = (1350,50))
+    Qtable_headers = table_font.render(f'    x , y  |       U      D      L      R', False, (180, 180, 180))
+    Qtable_headers_rect = Qtable_headers.get_rect(center = (1325,50))
     screen.blit(Qtable_headers, Qtable_headers_rect)
     #everything contained in state
     current_visited = tuple(sorted(visited_houses))
@@ -367,19 +364,19 @@ def draw_RL_screen():
 
 
 left_player = pygame.transform.scale((pygame.image.load(f'graphics/buttons/left_arrow.png').convert_alpha()),(100,100))
-left_player_rect = left_player.get_rect(center = (100, 300))
+left_player_rect = left_player.get_rect(center = (525, 300))
 
 right_player = pygame.transform.scale((pygame.image.load(f'graphics/buttons/right_arrow.png').convert_alpha()),(100,100))
-right_player_rect = right_player.get_rect(center = (500, 300))
+right_player_rect = right_player.get_rect(center = (925, 300))
 
 game_name = main_font.render('Firefighting game', False, (255,0,0))
-game_name_rect = game_name.get_rect(center = (300, 50))
+game_name_rect = game_name.get_rect(center = (725, 50))
 
 choose_player = sub_font.render('Choose your player', False, (200,0,0))
-choose_player_rect = choose_player.get_rect(center=(300, 100))
+choose_player_rect = choose_player.get_rect(center=(725, 100))
 
 game_message = main_font.render('Press space to start', False, (255,0,0))
-game_message_rect = game_message.get_rect(center = (300,500))
+game_message_rect = game_message.get_rect(center = (725,500))
 
 obstacle_group = pygame.sprite.Group() #empty container for sprites
 
@@ -426,6 +423,9 @@ while True:
     
     if game_active: #things that happen continuously
         screen.blit(base_surface,(0,0)) #we place one surface on top of another
+        box = pygame.Surface((600, 600))
+        box.fill(('Yellow'))
+        screen.blit(box, (600, 0))
 
         #OBSTACLE
         obstacle_group.draw(screen)
@@ -476,8 +476,8 @@ while True:
             screen.blit(left_player, left_player_rect)
             screen.blit(right_player, right_player_rect)
 
-
         else: 
+            screen.fill('Yellow')
             if successful_game:
                 screen.fill('Green')
                 screen.blit(timescore_message, timescore_message_rect)
@@ -503,7 +503,7 @@ while True:
             if not RL_finished:
                 RL_timescore = display_timescore(RL_start_time, 900, "Agent")
             else:
-                RL_timescore_message = main_font.render(f'RL time: {RL_timescore} seconds', False, (255,0,0))
+                RL_timescore_message = main_font.render(f'Agent time: {RL_timescore} seconds', False, (255,0,0))
                 RL_timescore_message_rect = RL_timescore_message.get_rect(center = (900,400))
                 screen.blit(RL_timescore_message,RL_timescore_message_rect)
     pygame.display.update()
